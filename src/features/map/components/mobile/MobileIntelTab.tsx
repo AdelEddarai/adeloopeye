@@ -18,6 +18,9 @@ import { useLiveFlights } from '@/shared/hooks/use-live-flights';
 import { useLiveCyberThreats } from '@/shared/hooks/use-live-cyber-threats';
 import { getCoordinatesForLocation } from '@/shared/lib/location-coordinates';
 import { useLiveEarthquakes } from '@/shared/hooks/use-live-earthquakes';
+import { useLiveMoroccoWeather } from '@/shared/hooks/use-live-morocco-weather';
+import { useLiveGdacs } from '@/shared/hooks/use-live-gdacs';
+import { useLiveFires } from '@/shared/hooks/use-live-fires';
 
 type Props = {
   onIntelItemClick?: (item: any) => void;
@@ -33,6 +36,9 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
   // Separate Morocco-focused coverage so global headlines can be assessed through a local lens.
   const moroccoQuery = useLiveNews('Morocco Moroccan economy trade imports exports food energy fuel water agriculture drought rainfall shipping tourism', 30);
   const earthquakesQuery = useLiveEarthquakes();
+  const weatherQuery = useLiveMoroccoWeather();
+  const gdacsQuery = useLiveGdacs();
+  const firesQuery = useLiveFires();
 
   // Parse and aggregate feed items
   const intelItems = useMemo(() => {
@@ -146,6 +152,48 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
       });
     }
 
+    // GDACS official multi-hazard alerts (earthquakes, cyclones, floods, fires, volcanoes).
+    if (gdacsQuery.data?.events) {
+      gdacsQuery.data.events.forEach(event => {
+        const moroccoRelevant = /morocco/i.test(event.country) || (event.coordinates[0] >= -20 && event.coordinates[0] <= 5 && event.coordinates[1] >= 15 && event.coordinates[1] <= 45);
+        list.push({
+          id: `gdacs-${event.id}`, type: 'GDACS', category: 'DISASTER', moroccoRelevant,
+          severity: event.alertLevel === 'red' ? 'CRITICAL' : event.alertLevel === 'orange' ? 'HIGH' : 'INFO',
+          title: event.title, description: `${event.eventType} · ${event.country || 'Location details in source'} · GDACS ${event.alertLevel} alert`,
+          source: 'GDACS', timestamp: event.fromDate || gdacsQuery.data.fetchedAt, url: event.url,
+          coordinates: event.coordinates, locationLabel: event.country || 'Reported event location',
+          impactLabel: moroccoRelevant ? 'Regional hazard watch' : undefined,
+        });
+      });
+    }
+
+    // NASA satellite active-fire detections. A hotspot is a detection, not a confirmed ground fire.
+    if (firesQuery.data?.events) {
+      firesQuery.data.events.forEach(event => {
+        const moroccoRelevant = event.longitude >= -20 && event.longitude <= 5 && event.latitude >= 15 && event.latitude <= 45;
+        list.push({
+          id: event.id, type: 'FIRE', category: 'DISASTER', moroccoRelevant, severity: 'INFO',
+          title: `Satellite fire hotspot · ${event.latitude.toFixed(2)}, ${event.longitude.toFixed(2)}`,
+          description: `VIIRS satellite detection · confidence ${event.confidence} · ${event.acquiredAt}. A hotspot needs confirmation; it does not establish fire size or impact.`,
+          source: 'NASA FIRMS', timestamp: event.acquiredAt, coordinates: [event.longitude, event.latitude],
+          locationLabel: 'Satellite detection (approx.)', impactLabel: moroccoRelevant ? 'Morocco region · verify locally' : undefined,
+        });
+      });
+    }
+
+    // Morocco weather station points from Open-Meteo model output (not ground-station observations).
+    if (weatherQuery.data?.locations) {
+      weatherQuery.data.locations.forEach(location => {
+        list.push({
+          id: `weather-${location.name}`, type: 'WEATHER', category: 'MOROCCO', severity: location.windGustKmh >= 70 || location.temperatureC >= 40 ? 'HIGH' : 'INFO',
+          title: `${location.name} · ${Math.round(location.temperatureC)}°C`,
+          description: `Feels like ${Math.round(location.feelsLikeC)}°C · wind ${Math.round(location.windKmh)} km/h · gusts ${Math.round(location.windGustKmh)} km/h · rain ${location.precipitationMm} mm`,
+          source: 'OPEN-METEO MODEL', timestamp: location.observedAt, coordinates: [location.longitude, location.latitude],
+          locationLabel: `${location.name}, Morocco`, impactLabel: 'Morocco weather',
+        });
+      });
+    }
+
     // High Priority Flights
     if (flightsQuery.data?.flights) {
       const milFlights = flightsQuery.data.flights
@@ -183,7 +231,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
     }
 
     return list;
-  }, [newsQuery.data, moroccoQuery.data, earthquakesQuery.data, flightsQuery.data, cyberQuery.data]);
+  }, [newsQuery.data, moroccoQuery.data, earthquakesQuery.data, gdacsQuery.data, firesQuery.data, weatherQuery.data, flightsQuery.data, cyberQuery.data]);
 
   const filteredItems = useMemo(() => {
     if (filter === 'ALL') return intelItems;
@@ -202,7 +250,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
       onFlyToLocation({
         lng: item.coordinates[0],
         lat: item.coordinates[1],
-        zoom: item.type === 'FLIGHT' ? 8.5 : item.type === 'EARTHQUAKE' ? 5.5 : 10.5,
+        zoom: item.type === 'FLIGHT' ? 8.5 : ['EARTHQUAKE', 'GDACS', 'FIRE'].includes(item.type) ? 5.5 : 10.5,
       });
     }
     if (onIntelItemClick) {
