@@ -17,6 +17,7 @@ import { useLiveNews } from '@/shared/hooks/use-live-news';
 import { useLiveFlights } from '@/shared/hooks/use-live-flights';
 import { useLiveCyberThreats } from '@/shared/hooks/use-live-cyber-threats';
 import { getCoordinatesForLocation } from '@/shared/lib/location-coordinates';
+import { useLiveEarthquakes } from '@/shared/hooks/use-live-earthquakes';
 
 type Props = {
   onIntelItemClick?: (item: any) => void;
@@ -31,6 +32,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
   const cyberQuery = useLiveCyberThreats(true);
   // Separate Morocco-focused coverage so global headlines can be assessed through a local lens.
   const moroccoQuery = useLiveNews('Morocco Moroccan economy trade imports exports food energy fuel water agriculture drought rainfall shipping tourism', 30);
+  const earthquakesQuery = useLiveEarthquakes();
 
   // Parse and aggregate feed items
   const intelItems = useMemo(() => {
@@ -122,6 +124,28 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
       });
     }
 
+    // Verified public earthquake observations from the USGS all-day GeoJSON feed.
+    if (earthquakesQuery.data?.events) {
+      earthquakesQuery.data.events.forEach(event => {
+        const isMorocco = /morocco/i.test(event.place);
+        list.push({
+          id: `earthquake-${event.id}`,
+          type: 'EARTHQUAKE',
+          category: 'DISASTER',
+          moroccoRelevant: isMorocco,
+          severity: 'INFO',
+          title: `M${event.magnitude.toFixed(1)} earthquake · ${event.place}`,
+          description: `Depth ${Math.round(event.depthKm)} km · Magnitude is not a measure of local damage.`,
+          source: 'USGS EARTHQUAKE FEED',
+          timestamp: event.timestamp,
+          url: event.url,
+          coordinates: event.coordinates,
+          locationLabel: event.place,
+          impactLabel: isMorocco ? 'Earthquake · Morocco region' : undefined,
+        });
+      });
+    }
+
     // High Priority Flights
     if (flightsQuery.data?.flights) {
       const milFlights = flightsQuery.data.flights
@@ -159,7 +183,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
     }
 
     return list;
-  }, [newsQuery.data, moroccoQuery.data, flightsQuery.data, cyberQuery.data]);
+  }, [newsQuery.data, moroccoQuery.data, earthquakesQuery.data, flightsQuery.data, cyberQuery.data]);
 
   const filteredItems = useMemo(() => {
     if (filter === 'ALL') return intelItems;
@@ -167,7 +191,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
     if (filter === 'PROTESTS') return intelItems.filter(i => i.category === 'PROTEST');
     if (filter === 'DISASTERS') return intelItems.filter(i => i.category === 'DISASTER');
     if (filter === 'WORLD') return intelItems.filter(i => i.type === 'NEWS');
-    if (filter === 'MOROCCO') return intelItems.filter(i => i.category === 'MOROCCO');
+    if (filter === 'MOROCCO') return intelItems.filter(i => i.category === 'MOROCCO' || i.moroccoRelevant);
     if (filter === 'MILITARY') return intelItems.filter(i => i.type === 'FLIGHT' || i.type === 'NEWS');
     if (filter === 'CYBER') return intelItems.filter(i => i.type === 'CYBER');
     return intelItems;
@@ -178,7 +202,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
       onFlyToLocation({
         lng: item.coordinates[0],
         lat: item.coordinates[1],
-        zoom: item.type === 'FLIGHT' ? 8.5 : 10.5,
+        zoom: item.type === 'FLIGHT' ? 8.5 : item.type === 'EARTHQUAKE' ? 5.5 : 10.5,
       });
     }
     if (onIntelItemClick) {
