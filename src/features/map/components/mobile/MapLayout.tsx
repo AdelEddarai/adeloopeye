@@ -20,6 +20,9 @@ import { addDrawVertex, setSelectedZoneId, setHoveredZoneId } from '@/features/s
 import { useSentinelMonitor } from '@/features/sentinel/hooks/use-sentinel-monitor';
 import { useAppDispatch, useAppSelector } from '@/shared/state';
 import { useLiveEarthquakes } from '@/shared/hooks/use-live-earthquakes';
+import { useLiveGdacs } from '@/shared/hooks/use-live-gdacs';
+import { useLiveFires } from '@/shared/hooks/use-live-fires';
+import { useLiveMoroccoWeather } from '@/shared/hooks/use-live-morocco-weather';
 
 import '@/features/map/lib/deckgl-device';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -95,6 +98,9 @@ export function MobileMapLayout({ ctx, embedded = false }: Props) {
   const dispatch = useAppDispatch();
   const sentinel = useAppSelector(state => state.sentinel);
   const { data: earthquakeData } = useLiveEarthquakes();
+  const { data: gdacsData } = useLiveGdacs();
+  const { data: fireData } = useLiveFires();
+  const { data: weatherData } = useLiveMoroccoWeather();
 
   // USGS earthquake epicentres are rendered as a lightweight global hazard layer.
   const earthquakeLayer = useMemo(() => {
@@ -124,6 +130,50 @@ export function MobileMapLayout({ ctx, embedded = false }: Props) {
       autoHighlight: true,
     });
   }, [earthquakeData?.events, scope.world, scope.morocco]);
+
+  const gdacsLayer = useMemo(() => {
+    const allEvents = gdacsData?.events || [];
+    const events = scope.world ? allEvents : scope.morocco ? allEvents.filter(event => {
+      const [lng, lat] = event.coordinates;
+      return lng >= -20 && lng <= 5 && lat >= 15 && lat <= 45;
+    }) : [];
+    if (!events.length) return null;
+    return new ScatterplotLayer({
+      id: 'gdacs-global-hazards', data: events,
+      getPosition: (event: (typeof events)[number]) => event.coordinates,
+      getRadius: (event: (typeof events)[number]) => event.alertLevel === 'red' ? 16000 : event.alertLevel === 'orange' ? 11000 : 7000,
+      radiusUnits: 'meters', radiusMinPixels: 3, radiusMaxPixels: 15,
+      getFillColor: (event: (typeof events)[number]) => event.alertLevel === 'red' ? [239, 68, 68, 210] : event.alertLevel === 'orange' ? [249, 115, 22, 200] : [234, 179, 8, 170],
+      getLineColor: [255, 255, 255, 220], lineWidthMinPixels: 1, stroked: true, pickable: true, autoHighlight: true,
+    });
+  }, [gdacsData?.events, scope.world, scope.morocco]);
+
+  const fireLayer = useMemo(() => {
+    const allEvents = fireData?.events || [];
+    const events = scope.world ? allEvents : scope.morocco ? allEvents.filter(event =>
+      event.longitude >= -20 && event.longitude <= 5 && event.latitude >= 15 && event.latitude <= 45
+    ) : [];
+    if (!events.length) return null;
+    return new ScatterplotLayer({
+      id: 'nasa-firms-fire-detections', data: events,
+      getPosition: (event: (typeof events)[number]) => [event.longitude, event.latitude],
+      getRadius: 5000, radiusUnits: 'meters', radiusMinPixels: 2, radiusMaxPixels: 8,
+      getFillColor: [249, 115, 22, 190], getLineColor: [255, 220, 180, 220],
+      lineWidthMinPixels: 1, stroked: true, pickable: true, autoHighlight: true,
+    });
+  }, [fireData?.events, scope.world, scope.morocco]);
+
+  const moroccoWeatherLayer = useMemo(() => {
+    const locations = scope.morocco ? (weatherData?.locations || []) : [];
+    if (!locations.length) return null;
+    return new ScatterplotLayer({
+      id: 'morocco-weather-cities', data: locations,
+      getPosition: (location: (typeof locations)[number]) => [location.longitude, location.latitude],
+      getRadius: 18000, radiusUnits: 'meters', radiusMinPixels: 5, radiusMaxPixels: 12,
+      getFillColor: (location: (typeof locations)[number]) => location.temperatureC >= 40 || location.windGustKmh >= 70 ? [239, 68, 68, 190] : [56, 189, 248, 170],
+      getLineColor: [255, 255, 255, 210], lineWidthMinPixels: 1, stroked: true, pickable: true, autoHighlight: true,
+    });
+  }, [weatherData?.locations, scope.morocco]);
 
   // Bottom Sheet State
   const [activeTab, setActiveTab] = useState<'layers' | 'intel' | 'search'>('intel');
@@ -157,8 +207,8 @@ export function MobileMapLayout({ ctx, embedded = false }: Props) {
   ]);
 
   const allLayers = useMemo(() => {
-    return [...layers, ...sentinelLayers, ...(earthquakeLayer ? [earthquakeLayer] : [])];
-  }, [layers, sentinelLayers, earthquakeLayer]);
+    return [...layers, ...sentinelLayers, ...(earthquakeLayer ? [earthquakeLayer] : []), ...(gdacsLayer ? [gdacsLayer] : []), ...(fireLayer ? [fireLayer] : []), ...(moroccoWeatherLayer ? [moroccoWeatherLayer] : [])];
+  }, [layers, sentinelLayers, earthquakeLayer, gdacsLayer, fireLayer, moroccoWeatherLayer]);
 
   // Handler to fly to any coordinate on map
   const handleFlyTo = ({ lat, lng, zoom = 10 }: { lat: number; lng: number; zoom?: number }) => {
