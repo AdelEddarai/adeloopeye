@@ -23,6 +23,7 @@ import { useLiveEarthquakes } from '@/shared/hooks/use-live-earthquakes';
 import { useLiveGdacs } from '@/shared/hooks/use-live-gdacs';
 import { useLiveFires } from '@/shared/hooks/use-live-fires';
 import { useLiveMoroccoWeather } from '@/shared/hooks/use-live-morocco-weather';
+import { useLiveCopernicus } from '@/shared/hooks/use-live-copernicus';
 
 import '@/features/map/lib/deckgl-device';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -101,6 +102,7 @@ export function MobileMapLayout({ ctx, embedded = false }: Props) {
   const { data: gdacsData } = useLiveGdacs();
   const { data: fireData } = useLiveFires();
   const { data: weatherData } = useLiveMoroccoWeather();
+  const { data: copernicusData } = useLiveCopernicus();
 
   // USGS earthquake epicentres are rendered as a lightweight global hazard layer.
   const earthquakeLayer = useMemo(() => {
@@ -147,6 +149,22 @@ export function MobileMapLayout({ ctx, embedded = false }: Props) {
       getLineColor: [255, 255, 255, 220], lineWidthMinPixels: 1, stroked: true, pickable: true, autoHighlight: true,
     });
   }, [gdacsData?.events, scope.world, scope.morocco]);
+
+  const copernicusLayer = useMemo(() => {
+    const allEvents = copernicusData?.events || [];
+    const events = scope.world ? allEvents : scope.morocco ? allEvents.filter(event => {
+      const [lng, lat] = event.coordinates;
+      return event.countries.some(country => /morocco/i.test(country)) || (lng >= -20 && lng <= 5 && lat >= 15 && lat <= 45);
+    }) : [];
+    if (!events.length) return null;
+    return new ScatterplotLayer({
+      id: 'copernicus-ems-activations', data: events,
+      getPosition: (event: (typeof events)[number]) => event.coordinates,
+      getRadius: 9000, radiusUnits: 'meters', radiusMinPixels: 3, radiusMaxPixels: 10,
+      getFillColor: (event: (typeof events)[number]) => event.status === 'open' ? [34, 197, 94, 190] : [59, 130, 246, 150],
+      getLineColor: [255, 255, 255, 210], lineWidthMinPixels: 1, stroked: true, pickable: true, autoHighlight: true,
+    });
+  }, [copernicusData?.events, scope.world, scope.morocco]);
 
   const fireLayer = useMemo(() => {
     const allEvents = fireData?.events || [];
@@ -207,8 +225,8 @@ export function MobileMapLayout({ ctx, embedded = false }: Props) {
   ]);
 
   const allLayers = useMemo(() => {
-    return [...layers, ...sentinelLayers, ...(earthquakeLayer ? [earthquakeLayer] : []), ...(gdacsLayer ? [gdacsLayer] : []), ...(fireLayer ? [fireLayer] : []), ...(moroccoWeatherLayer ? [moroccoWeatherLayer] : [])];
-  }, [layers, sentinelLayers, earthquakeLayer, gdacsLayer, fireLayer, moroccoWeatherLayer]);
+    return [...layers, ...sentinelLayers, ...(earthquakeLayer ? [earthquakeLayer] : []), ...(gdacsLayer ? [gdacsLayer] : []), ...(fireLayer ? [fireLayer] : []), ...(moroccoWeatherLayer ? [moroccoWeatherLayer] : []), ...(copernicusLayer ? [copernicusLayer] : [])];
+  }, [layers, sentinelLayers, earthquakeLayer, gdacsLayer, fireLayer, moroccoWeatherLayer, copernicusLayer]);
 
   // Handler to fly to any coordinate on map
   const handleFlyTo = ({ lat, lng, zoom = 10 }: { lat: number; lng: number; zoom?: number }) => {
