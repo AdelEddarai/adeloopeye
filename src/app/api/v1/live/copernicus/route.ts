@@ -13,7 +13,7 @@ export async function GET() {
     const events = (payload.results || []).flatMap((item: any) => {
       const timestamp = item.activationTime || item.lastUpdate;
       const parsedDate = timestamp ? new Date(timestamp).getTime() : NaN;
-      const match = typeof item.centroid === 'string' ? item.centroid.match(/POINT\\s*\\(\\s*(-?[\\d.]+)\\s+(-?[\\d.]+)\\s*\\)/i) : null;
+      const match = typeof item.centroid === 'string' ? item.centroid.match(/POINT\s*\(\s*(-?[\d.]+)\s+(-?[\d.]+)\s*\)/i) : null;
       if (!match || !Number.isFinite(parsedDate) || parsedDate < cutoff) return [];
       return [{
         id: String(item.code || item.id || item.name),
