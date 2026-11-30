@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import type { MapViewState } from '@deck.gl/core';
+import { ScatterplotLayer } from '@deck.gl/layers';
 import { Map, useMap } from '@/components/ui/map';
 import { MapCNDeckGLOverlay } from '@/features/map/components/MapCNDeckGLOverlay';
 import { MAP_STYLE_DARK, MAP_STYLE_SAT } from '@/features/map/components/map-styles';
@@ -18,6 +19,7 @@ import { getSentinelMapLayers } from '@/features/sentinel/components/SentinelMap
 import { addDrawVertex, setSelectedZoneId, setHoveredZoneId } from '@/features/sentinel/state/sentinel-slice';
 import { useSentinelMonitor } from '@/features/sentinel/hooks/use-sentinel-monitor';
 import { useAppDispatch, useAppSelector } from '@/shared/state';
+import { useLiveEarthquakes } from '@/shared/hooks/use-live-earthquakes';
 
 import '@/features/map/lib/deckgl-device';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -92,6 +94,36 @@ export function MobileMapLayout({ ctx, embedded = false }: Props) {
 
   const dispatch = useAppDispatch();
   const sentinel = useAppSelector(state => state.sentinel);
+  const { data: earthquakeData } = useLiveEarthquakes();
+
+  // USGS earthquake epicentres are rendered as a lightweight global hazard layer.
+  const earthquakeLayer = useMemo(() => {
+    const allEvents = earthquakeData?.events || [];
+    const events = scope.world
+      ? allEvents
+      : scope.morocco
+        ? allEvents.filter(event => {
+            const [lng, lat] = event.coordinates;
+            return lng >= -20 && lng <= 5 && lat >= 15 && lat <= 45;
+          })
+        : [];
+    if (!events.length) return null;
+    return new ScatterplotLayer({
+      id: 'usgs-earthquake-epicentres',
+      data: events,
+      getPosition: (event: (typeof events)[number]) => event.coordinates,
+      getRadius: (event: (typeof events)[number]) => 6000 + event.magnitude * 1800,
+      radiusUnits: 'meters',
+      radiusMinPixels: 3,
+      radiusMaxPixels: 14,
+      getFillColor: [249, 115, 22, 190],
+      getLineColor: [255, 220, 170, 230],
+      lineWidthMinPixels: 1,
+      stroked: true,
+      pickable: true,
+      autoHighlight: true,
+    });
+  }, [earthquakeData?.events, scope.world, scope.morocco]);
 
   // Bottom Sheet State
   const [activeTab, setActiveTab] = useState<'layers' | 'intel' | 'search'>('intel');
@@ -125,8 +157,8 @@ export function MobileMapLayout({ ctx, embedded = false }: Props) {
   ]);
 
   const allLayers = useMemo(() => {
-    return [...layers, ...sentinelLayers];
-  }, [layers, sentinelLayers]);
+    return [...layers, ...sentinelLayers, ...(earthquakeLayer ? [earthquakeLayer] : [])];
+  }, [layers, sentinelLayers, earthquakeLayer]);
 
   // Handler to fly to any coordinate on map
   const handleFlyTo = ({ lat, lng, zoom = 10 }: { lat: number; lng: number; zoom?: number }) => {
