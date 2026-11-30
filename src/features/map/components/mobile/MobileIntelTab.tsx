@@ -24,11 +24,13 @@ type Props = {
 };
 
 export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
-  const [filter, setFilter] = useState<'ALL' | 'PROTESTS' | 'DISASTERS' | 'WORLD' | 'CRITICAL' | 'MILITARY' | 'CYBER'>('ALL');
+  const [filter, setFilter] = useState<'ALL' | 'PROTESTS' | 'DISASTERS' | 'WORLD' | 'MOROCCO' | 'CRITICAL' | 'MILITARY' | 'CYBER'>('ALL');
 
   const newsQuery = useLiveNews('world protests demonstrations strikes elections conflict earthquakes floods wildfires severe weather disasters', 40);
   const flightsQuery = useLiveFlights(undefined, true);
   const cyberQuery = useLiveCyberThreats(true);
+  // Separate Morocco-focused coverage so global headlines can be assessed through a local lens.
+  const moroccoQuery = useLiveNews('Morocco Moroccan economy trade imports exports food energy fuel water agriculture drought rainfall shipping tourism', 30);
 
   // Parse and aggregate feed items
   const intelItems = useMemo(() => {
@@ -92,6 +94,34 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
       });
     }
 
+    // Morocco Watch: news mentioning Morocco, grouped by possible exposure pathway.
+    // These are editorial topic tags, not proof that a global event has affected Morocco.
+    if (moroccoQuery.data?.articles) {
+      moroccoQuery.data.articles.forEach((article, idx) => {
+        const text = `${article.title} ${article.description || ''}`.toLowerCase();
+        let impactLabel = 'Morocco-related coverage';
+        if (/shipping|freight|port|suez|gibraltar|supply chain|container/.test(text)) impactLabel = 'Trade & shipping';
+        else if (/oil|gas|energy|fuel|electricity|power prices/.test(text)) impactLabel = 'Energy & fuel';
+        else if (/wheat|grain|food price|fertilizer|harvest|crop|agriculture/.test(text)) impactLabel = 'Food & agriculture';
+        else if (/drought|water|rainfall|heatwave|heat wave|reservoir|dam/.test(text)) impactLabel = 'Water & climate';
+        else if (/tourism|airline|flight|travel|hotel/.test(text)) impactLabel = 'Tourism & travel';
+        const severity: 'HIGH' | 'INFO' = /warning|alert|surge|shortage|disruption|record high/.test(text) ? 'HIGH' : 'INFO';
+        list.push({
+          id: `morocco-${idx}`,
+          type: 'MOROCCO',
+          category: 'MOROCCO',
+          severity,
+          title: article.title,
+          description: article.description || '',
+          source: article.source || 'NEWS SOURCE',
+          timestamp: article.publishedAt,
+          url: article.url,
+          impactLabel,
+          locationLabel: 'Morocco relevance · not event location',
+        });
+      });
+    }
+
     // High Priority Flights
     if (flightsQuery.data?.flights) {
       const milFlights = flightsQuery.data.flights
@@ -129,7 +159,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
     }
 
     return list;
-  }, [newsQuery.data, flightsQuery.data, cyberQuery.data]);
+  }, [newsQuery.data, moroccoQuery.data, flightsQuery.data, cyberQuery.data]);
 
   const filteredItems = useMemo(() => {
     if (filter === 'ALL') return intelItems;
@@ -137,6 +167,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
     if (filter === 'PROTESTS') return intelItems.filter(i => i.category === 'PROTEST');
     if (filter === 'DISASTERS') return intelItems.filter(i => i.category === 'DISASTER');
     if (filter === 'WORLD') return intelItems.filter(i => i.type === 'NEWS');
+    if (filter === 'MOROCCO') return intelItems.filter(i => i.category === 'MOROCCO');
     if (filter === 'MILITARY') return intelItems.filter(i => i.type === 'FLIGHT' || i.type === 'NEWS');
     if (filter === 'CYBER') return intelItems.filter(i => i.type === 'CYBER');
     return intelItems;
@@ -159,7 +190,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
     <div className="space-y-3 pb-12 font-mono text-xs">
       {/* ── Filter Chips ── */}
       <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1">
-        {(['ALL', 'PROTESTS', 'DISASTERS', 'WORLD', 'CRITICAL', 'MILITARY', 'CYBER'] as const).map(tab => (
+        {(['ALL', 'PROTESTS', 'DISASTERS', 'WORLD', 'MOROCCO', 'CRITICAL', 'MILITARY', 'CYBER'] as const).map(tab => (
           <button
             key={tab}
             onClick={() => setFilter(tab)}
@@ -173,6 +204,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
             {tab === 'PROTESTS' && '📢 '}
             {tab === 'DISASTERS' && '🌋 '}
             {tab === 'WORLD' && '🌐 '}
+            {tab === 'MOROCCO' && '🇲🇦 '}
             {tab === 'MILITARY' && '✈️ '}
             {tab === 'CYBER' && '⚡ '}
             {tab} {filter === tab && `(${filteredItems.length})`}
@@ -181,11 +213,16 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
 
         <div className="ml-auto flex items-center gap-1 text-[9px] text-zinc-500 shrink-0">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          <span>REALTIME</span>
+          <span>AUTO-REFRESH</span>
         </div>
       </div>
 
       {/* ── Item List ── */}
+      {filter === 'MOROCCO' && (
+        <div className="px-2 py-2 border-l-2 border-amber-500/70 bg-amber-950/20 text-[10px] leading-relaxed text-zinc-300">
+          Morocco-focused coverage, grouped by possible exposure pathway. A topic match is not proof of direct impact; check the linked source and date.
+        </div>
+      )}
       <div className="space-y-2">
         {newsQuery.isLoading && intelItems.length === 0 ? (
           <div className="p-8 text-center text-zinc-500 text-[11px]">
@@ -227,6 +264,12 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
                   </span>
                 )}
               </div>
+
+              {item.impactLabel && (
+                <div className="inline-flex max-w-full rounded-sm border border-amber-500/30 bg-amber-950/30 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
+                  MOROCCO LENS · {item.impactLabel}
+                </div>
+              )}
 
               {/* Title */}
               <div className="font-bold text-zinc-100 text-[11.5px] leading-snug line-clamp-2">
