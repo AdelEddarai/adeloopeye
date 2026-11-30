@@ -21,7 +21,7 @@ export async function GET() {
     const response = await fetch(url, { next: { revalidate: 900 }, signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error(`NASA FIRMS returned ${response.status}`);
     const csv = await response.text();
-    const lines = csv.trim().split(/\\r?\\n/);
+    const lines = csv.trim().split(/\r?\n/);
     const headers = (lines.shift() || '').split(',').map(value => value.trim());
     const index = (name: string) => headers.indexOf(name);
     const latIndex = index('latitude');
