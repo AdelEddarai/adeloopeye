@@ -95,7 +95,7 @@ export function MobileMapLayout({ ctx, embedded = false }: Props) {
 
   // Bottom Sheet State
   const [activeTab, setActiveTab] = useState<'layers' | 'intel' | 'search'>('intel');
-  const [sheetState, setSheetState] = useState<'collapsed' | 'peek' | 'expanded'>('peek');
+  const [sheetState, setSheetState] = useState<'collapsed' | 'peek' | 'expanded'>('collapsed');
   const [is3D, setIs3D] = useState(false);
 
   // Monitor geofence breaches in background
