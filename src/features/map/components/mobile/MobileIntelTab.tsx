@@ -21,6 +21,7 @@ import { useLiveEarthquakes } from '@/shared/hooks/use-live-earthquakes';
 import { useLiveMoroccoWeather } from '@/shared/hooks/use-live-morocco-weather';
 import { useLiveGdacs } from '@/shared/hooks/use-live-gdacs';
 import { useLiveFires } from '@/shared/hooks/use-live-fires';
+import { useLiveCopernicus } from '@/shared/hooks/use-live-copernicus';
 
 type Props = {
   onIntelItemClick?: (item: any) => void;
@@ -39,6 +40,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
   const weatherQuery = useLiveMoroccoWeather();
   const gdacsQuery = useLiveGdacs();
   const firesQuery = useLiveFires();
+  const copernicusQuery = useLiveCopernicus();
 
   // Parse and aggregate feed items
   const intelItems = useMemo(() => {
@@ -167,6 +169,21 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
       });
     }
 
+    // Copernicus EMS Mapping activation catalogue (public emergency mapping products).
+    if (copernicusQuery.data?.events) {
+      copernicusQuery.data.events.forEach(event => {
+        const moroccoRelevant = event.countries.some(country => /morocco/i.test(country)) || (event.coordinates[0] >= -20 && event.coordinates[0] <= 5 && event.coordinates[1] >= 15 && event.coordinates[1] <= 45);
+        list.push({
+          id: `copernicus-${event.id}`, type: 'COPERNICUS', category: 'DISASTER', moroccoRelevant,
+          severity: event.status === 'open' ? 'HIGH' : 'INFO', title: event.title,
+          description: `${event.category} · ${event.countries.join(', ') || 'Country not listed'} · ${event.status} mapping activation. ${event.summary}`,
+          source: 'COPERNICUS EMS', timestamp: event.lastUpdate, url: event.url,
+          coordinates: event.coordinates, locationLabel: event.countries.join(', ') || 'Activation area',
+          impactLabel: moroccoRelevant ? 'Morocco / nearby regional mapping' : undefined,
+        });
+      });
+    }
+
     // NASA satellite active-fire detections. A hotspot is a detection, not a confirmed ground fire.
     if (firesQuery.data?.events) {
       firesQuery.data.events.forEach(event => {
@@ -231,7 +248,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
     }
 
     return list;
-  }, [newsQuery.data, moroccoQuery.data, earthquakesQuery.data, gdacsQuery.data, firesQuery.data, weatherQuery.data, flightsQuery.data, cyberQuery.data]);
+  }, [newsQuery.data, moroccoQuery.data, earthquakesQuery.data, gdacsQuery.data, firesQuery.data, copernicusQuery.data, weatherQuery.data, flightsQuery.data, cyberQuery.data]);
 
   const filteredItems = useMemo(() => {
     if (filter === 'ALL') return intelItems;
@@ -250,7 +267,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
       onFlyToLocation({
         lng: item.coordinates[0],
         lat: item.coordinates[1],
-        zoom: item.type === 'FLIGHT' ? 8.5 : ['EARTHQUAKE', 'GDACS', 'FIRE'].includes(item.type) ? 5.5 : 10.5,
+        zoom: item.type === 'FLIGHT' ? 8.5 : ['EARTHQUAKE', 'GDACS', 'FIRE', 'COPERNICUS'].includes(item.type) ? 5.5 : 10.5,
       });
     }
     if (onIntelItemClick) {
