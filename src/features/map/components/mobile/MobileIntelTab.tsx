@@ -24,9 +24,9 @@ type Props = {
 };
 
 export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
-  const [filter, setFilter] = useState<'ALL' | 'CRITICAL' | 'MILITARY' | 'CYBER'>('ALL');
+  const [filter, setFilter] = useState<'ALL' | 'PROTESTS' | 'DISASTERS' | 'WORLD' | 'CRITICAL' | 'MILITARY' | 'CYBER'>('ALL');
 
-  const newsQuery = useLiveNews('iran israel conflict military osint morocco', 20);
+  const newsQuery = useLiveNews('world protests demonstrations strikes elections conflict earthquakes floods wildfires severe weather disasters', 40);
   const flightsQuery = useLiveFlights(undefined, true);
   const cyberQuery = useLiveCyberThreats(true);
 
@@ -39,6 +39,9 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
       newsQuery.data.articles.forEach((article, idx) => {
         const text = `${article.title} ${article.description || ''}`.toLowerCase();
         let severity: 'CRITICAL' | 'HIGH' | 'INFO' = 'INFO';
+        const isProtest = /protest|demonstrat|rally|march|civil unrest|strike action|general strike/.test(text);
+        const isDisaster = /earthquake|wildfire|forest fire|flood|cyclone|hurricane|typhoon|tsunami|volcano|landslide|severe storm/.test(text);
+        const category = isProtest ? 'PROTEST' : isDisaster ? 'DISASTER' : 'WORLD';
         if (text.includes('strike') || text.includes('missile') || text.includes('killed') || text.includes('attack')) {
           severity = 'CRITICAL';
         } else if (text.includes('alert') || text.includes('warning') || text.includes('drone') || text.includes('drill')) {
@@ -47,22 +50,36 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
 
         // Try extracting known city/country coordinates
         let coordinates: [number, number] | undefined;
-        if (text.includes('casablanca') || text.includes('casa')) coordinates = [-7.5898, 33.5731];
-        else if (text.includes('rabat')) coordinates = [-6.8498, 33.9716];
-        else if (text.includes('tangier') || text.includes('tanger')) coordinates = [-5.8134, 35.7595];
-        else if (text.includes('marrakech') || text.includes('kech')) coordinates = [-7.9811, 31.6295];
-        else if (text.includes('agadir')) coordinates = [-9.5981, 30.4278];
-        else if (text.includes('laayoune')) coordinates = [-13.1994, 27.1536];
-        else if (text.includes('dakhla')) coordinates = [-15.9582, 23.7158];
-        else if (text.includes('tehran')) coordinates = [51.389, 35.6892];
-        else if (text.includes('tel aviv') || text.includes('israel')) coordinates = [34.7818, 32.0853];
-        else if (text.includes('beirut') || text.includes('lebanon')) coordinates = [35.5018, 33.8938];
-        else if (text.includes('red sea')) coordinates = [38.5, 20.0];
-        else if (text.includes('hormuz')) coordinates = [56.25, 26.56];
+        let locationLabel: string | undefined;
+        if (text.includes('casablanca') || text.includes('casa')) { coordinates = [-7.5898, 33.5731]; locationLabel = 'Casablanca area'; }
+        else if (text.includes('rabat')) { coordinates = [-6.8498, 33.9716]; locationLabel = 'Rabat area'; }
+        else if (text.includes('tangier') || text.includes('tanger')) { coordinates = [-5.8134, 35.7595]; locationLabel = 'Tangier area'; }
+        else if (text.includes('marrakech') || text.includes('kech')) { coordinates = [-7.9811, 31.6295]; locationLabel = 'Marrakech area'; }
+        else if (text.includes('agadir')) { coordinates = [-9.5981, 30.4278]; locationLabel = 'Agadir area'; }
+        else if (text.includes('laayoune')) { coordinates = [-13.1994, 27.1536]; locationLabel = 'Laayoune area'; }
+        else if (text.includes('dakhla')) { coordinates = [-15.9582, 23.7158]; locationLabel = 'Dakhla area'; }
+        else if (text.includes('tehran')) { coordinates = [51.389, 35.6892]; locationLabel = 'Tehran area'; }
+        else if (text.includes('tel aviv') || text.includes('israel')) { coordinates = [34.7818, 32.0853]; locationLabel = 'Israel (approximate)'; }
+        else if (text.includes('beirut') || text.includes('lebanon')) { coordinates = [35.5018, 33.8938]; locationLabel = 'Lebanon (approximate)'; }
+        else if (text.includes('red sea')) { coordinates = [38.5, 20.0]; locationLabel = 'Red Sea region'; }
+        else if (text.includes('hormuz')) { coordinates = [56.25, 26.56]; locationLabel = 'Strait of Hormuz region'; }
+        else if (text.includes('kyiv') || text.includes('ukraine')) { coordinates = [30.5234, 50.4501]; locationLabel = 'Ukraine (approximate)'; }
+        else if (text.includes('moscow') || text.includes('russia')) { coordinates = [37.6173, 55.7558]; locationLabel = 'Russia (approximate)'; }
+        else if (text.includes('paris') || text.includes('france')) { coordinates = [2.3522, 48.8566]; locationLabel = 'France (approximate)'; }
+        else if (text.includes('london') || text.includes('united kingdom') || text.includes('britain')) { coordinates = [-0.1276, 51.5072]; locationLabel = 'United Kingdom (approximate)'; }
+        else if (text.includes('washington') || text.includes('united states') || text.includes('u.s.')) { coordinates = [-77.0369, 38.9072]; locationLabel = 'United States (approximate)'; }
+        else if (text.includes('sudan') || text.includes('khartoum')) { coordinates = [32.5599, 15.5007]; locationLabel = 'Sudan (approximate)'; }
+        else if (text.includes('gaza')) { coordinates = [34.4668, 31.5017]; locationLabel = 'Gaza area (approximate)'; }
+        else if (text.includes('tokyo') || text.includes('japan')) { coordinates = [139.6917, 35.6895]; locationLabel = 'Japan (approximate)'; }
+        else if (text.includes('jakarta') || text.includes('indonesia')) { coordinates = [106.8456, -6.2088]; locationLabel = 'Indonesia (approximate)'; }
+        else if (text.includes('delhi') || text.includes('india')) { coordinates = [77.209, 28.6139]; locationLabel = 'India (approximate)'; }
+        else if (text.includes('nairobi') || text.includes('kenya')) { coordinates = [36.8219, -1.2921]; locationLabel = 'Kenya (approximate)'; }
+        else if (text.includes('sao paulo') || text.includes('brazil')) { coordinates = [-46.6333, -23.5505]; locationLabel = 'Brazil (approximate)'; }
 
         list.push({
           id: `news-${idx}`,
           type: 'NEWS',
+          category,
           severity,
           title: article.title,
           description: article.description || '',
@@ -70,6 +87,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
           timestamp: article.publishedAt,
           url: article.url,
           coordinates,
+          locationLabel,
         });
       });
     }
@@ -116,6 +134,9 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
   const filteredItems = useMemo(() => {
     if (filter === 'ALL') return intelItems;
     if (filter === 'CRITICAL') return intelItems.filter(i => i.severity === 'CRITICAL');
+    if (filter === 'PROTESTS') return intelItems.filter(i => i.category === 'PROTEST');
+    if (filter === 'DISASTERS') return intelItems.filter(i => i.category === 'DISASTER');
+    if (filter === 'WORLD') return intelItems.filter(i => i.type === 'NEWS');
     if (filter === 'MILITARY') return intelItems.filter(i => i.type === 'FLIGHT' || i.type === 'NEWS');
     if (filter === 'CYBER') return intelItems.filter(i => i.type === 'CYBER');
     return intelItems;
@@ -138,7 +159,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
     <div className="space-y-3 pb-12 font-mono text-xs">
       {/* ── Filter Chips ── */}
       <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1">
-        {(['ALL', 'CRITICAL', 'MILITARY', 'CYBER'] as const).map(tab => (
+        {(['ALL', 'PROTESTS', 'DISASTERS', 'WORLD', 'CRITICAL', 'MILITARY', 'CYBER'] as const).map(tab => (
           <button
             key={tab}
             onClick={() => setFilter(tab)}
@@ -149,6 +170,9 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
             }`}
           >
             {tab === 'CRITICAL' && '🔴 '}
+            {tab === 'PROTESTS' && '📢 '}
+            {tab === 'DISASTERS' && '🌋 '}
+            {tab === 'WORLD' && '🌐 '}
             {tab === 'MILITARY' && '✈️ '}
             {tab === 'CYBER' && '⚡ '}
             {tab} {filter === tab && `(${filteredItems.length})`}
@@ -199,7 +223,7 @@ export function MobileIntelTab({ onIntelItemClick, onFlyToLocation }: Props) {
                 {item.coordinates && (
                   <span className="flex items-center gap-0.5 text-cyan-400 text-[8.5px] font-bold group-hover:underline">
                     <MapPin size={9} />
-                    MAP TARGET
+                    {item.locationLabel || 'APPROX. AREA'}
                   </span>
                 )}
               </div>
